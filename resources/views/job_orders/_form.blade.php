@@ -64,8 +64,37 @@
         <input type="number" id="amount_paid" name="amount_paid" min="0" step="0.01"
                value="{{ old('amount_paid', $jobOrder->amount_paid ?? 0) }}"
                @class(['invalid' => $errors->has('amount_paid')])>
-        <span class="hint">Total = labor + parts. A job order can be <strong>released</strong> only when fully paid.</span>
+        <span class="hint">A job order can be <strong>released</strong> only when fully paid.</span>
         @error('amount_paid') <span class="field-error">{{ $message }}</span> @enderror
+    </div>
+
+    {{-- The bill: parts already used + labor. Updates live while typing the labor and the payment. --}}
+    <div class="full bill" id="bill" data-parts-total="{{ $jobOrder->partsTotal() }}">
+        <h3>Bill summary</h3>
+        <table class="table">
+            <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th></tr></thead>
+            <tbody>
+            @forelse ($jobOrder->partLines as $line)
+                <tr>
+                    <td>{{ $line->part->name }}</td>
+                    <td class="num">{{ $line->quantity }}</td>
+                    <td class="num">&#8369;{{ number_format($line->unit_price, 2) }}</td>
+                    <td class="num">&#8369;{{ number_format($line->lineTotal(), 2) }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="4" class="small">No parts used yet. Add parts on the job order page.</td></tr>
+            @endforelse
+            </tbody>
+            <tfoot>
+            <tr><td colspan="3">Parts total</td><td class="num">&#8369;{{ number_format($jobOrder->partsTotal(), 2) }}</td></tr>
+            <tr><td colspan="3">Labor</td><td class="num" id="bill-labor"></td></tr>
+            <tr class="bill-total"><td colspan="3">Grand total</td><td class="num" id="bill-total"></td></tr>
+            <tr><td colspan="3">Paid</td><td class="num" id="bill-paid"></td></tr>
+            <tr class="bill-total"><td colspan="3">Balance <span id="bill-status" class="badge"></span></td><td class="num" id="bill-balance"></td></tr>
+            </tfoot>
+        </table>
+        <button type="button" class="btn btn-outline btn-sm" onclick="payInFull()">Paid in full</button>
+        <span class="hint">Fills in the amount paid with the grand total.</span>
     </div>
     @endif
 
@@ -104,6 +133,12 @@
         </div>
         <span class="hint">Tick every service that was performed. The next due date of each one is estimated from this.</span>
         @error('service_type_ids') <span class="field-error">{{ $message }}</span> @enderror
+        
+        <label for="other_services" style="margin-top: .75rem;">Other work done <span class="hint">(not in the list above)</span></label>
+        <input type="text" id="other_services" name="other_services" maxlength="255" value="{{ old('other_services') }}"
+               placeholder="e.g. Battery Replacement, Carburetor Cleaning" @class(['invalid' => $errors->has('other_services')])>
+        <span class="hint">Separate with commas. Each one is added to the list above, so next time you can just tick it.</span>
+        @error('other_services') <span class="field-error">{{ $message }}</span> @enderror
     </div>
     @else
         <div class="full">
@@ -116,6 +151,38 @@
 </div>
 
 <script>
+    // Bill summary on the edit page: grand total = parts total + labor, balance = total - paid.
+    const peso = n => '\u20B1' + n.toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    function billTotal() {
+        const parts = parseFloat(document.getElementById('bill').dataset.partsTotal) || 0;
+        const labor = parseFloat(document.getElementById('labor_cost').value) || 0;
+        return Math.round((parts + labor) * 100) / 100;
+    }
+    function updateBill() {
+        if (! document.getElementById('bill')) return;   // the create page has no bill
+        const labor = parseFloat(document.getElementById('labor_cost').value) || 0;
+        const paid = parseFloat(document.getElementById('amount_paid').value) || 0;
+        const total = billTotal();
+        const balance = Math.max(0, total - paid);
+        document.getElementById('bill-labor').textContent = peso(labor);
+        document.getElementById('bill-total').textContent = peso(total);
+        document.getElementById('bill-paid').textContent = peso(paid);
+        document.getElementById('bill-balance').textContent = peso(balance);
+        const status = paid >= total ? 'paid' : (paid > 0 ? 'partial' : 'unpaid');
+        const badge = document.getElementById('bill-status');
+        badge.className = 'badge badge-pay-' + status;
+        badge.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+    }
+    function payInFull() {
+        document.getElementById('amount_paid').value = billTotal().toFixed(2);
+        updateBill();
+    }
+    if (document.getElementById('bill')) {
+        document.getElementById('labor_cost').addEventListener('input', updateBill);
+        document.getElementById('amount_paid').addEventListener('input', updateBill);
+        updateBill();
+    }
+
     // Hides the motorcycles that do not match what was typed (plate, model or owner).
     function filterMotorcycles(text) {
         const words = text.toLowerCase().trim();

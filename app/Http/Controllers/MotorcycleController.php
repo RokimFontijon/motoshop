@@ -8,6 +8,7 @@ use App\Models\MotorcycleModel;
 use App\Services\ServiceDueReport;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class MotorcycleController extends Controller
@@ -26,6 +27,67 @@ class MotorcycleController extends Controller
             'color' => ['nullable', 'string', 'max:30'],
             'current_odometer' => ['required', 'integer', 'min:0', 'max:999999'],
         ];
+    }
+
+    /**
+     * Validates the form. The Owner and Model dropdowns each have a "+ New ..."
+     * option (value "new"): then the typed details are required instead, and the
+     * new customer / model is created in the same transaction as the motorcycle.
+     */
+    private function validated(Request $request, ?Motorcycle $motorcycle = null): array
+    {
+        $rules = $this->rules($motorcycle);
+
+        if ($request->input('customer_id') === 'new') {
+            unset($rules['customer_id']);
+            $rules['new_customer_name'] = ['required', 'string', 'max:120'];
+            $rules['new_customer_phone'] = ['nullable', 'string', 'max:30'];
+        }
+
+        // Same idea for the Model list: "+ New model" (value "new").
+        if ($request->input('motorcycle_model_id') === 'new') {
+            unset($rules['motorcycle_model_id']);
+            $rules['new_model_brand'] = ['required', 'string', 'max:50'];
+            $rules['new_model_name'] = [
+                'required', 'string', 'max:80',
+                // The same brand + model cannot be added twice (also a UNIQUE constraint in the database).
+                Rule::unique('motorcycle_models', 'name')->where('brand', trim((string) $request->input('new_model_brand'))),
+            ];
+            $rules['new_model_cc'] = ['nullable', 'integer', 'between:50,2000'];
+            $rules['new_model_type'] = ['required', Rule::in(['scooter', 'manual'])];
+        }
+
+        $data = $request->validate($rules, [
+            'new_model_name.unique' => 'This model is already in the list. Choose it from the Model dropdown.',
+        ], [
+            'new_customer_name' => 'new customer name',
+            'new_customer_phone' => 'phone',
+            'new_model_brand' => 'brand',
+            'new_model_name' => 'model name',
+            'new_model_cc' => 'engine cc',
+            'new_model_type' => 'type',
+        ]);
+
+        if (isset($data['new_model_name'])) {
+            $model = MotorcycleModel::createWithDefaultIntervals([
+                'brand' => trim($data['new_model_brand']),
+                'name' => trim($data['new_model_name']),
+                'engine_cc' => $data['new_model_cc'] ?? null,
+            ], $data['new_model_type']);
+            $data['motorcycle_model_id'] = $model->id;
+            unset($data['new_model_brand'], $data['new_model_name'], $data['new_model_cc'], $data['new_model_type']);
+        }
+
+        if (isset($data['new_customer_name'])) {
+            $customer = Customer::create([
+                'full_name' => trim($data['new_customer_name']),
+                'phone' => $data['new_customer_phone'] ?? null,
+            ]);
+            $data['customer_id'] = $customer->id;
+            unset($data['new_customer_name'], $data['new_customer_phone']);
+        }
+
+        return $data;
     }
 
     /** Plates are saved in capital letters without extra spaces ("nbx 4821 " becomes "NBX 4821"). */
@@ -74,8 +136,8 @@ class MotorcycleController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $this->cleanedInput($request);
-        $motorcycle = Motorcycle::create($request->validate($this->rules()));
-        
+        $motorcycle = DB::transaction(fn () => Motorcycle::create($this->validated($request)));
+
         // Started from "New job order": go back to it with this motorcycle already chosen.
         if ($request->input('then') === 'job-order') {
             return redirect()->route('job-orders.create', ['motorcycle_id' => $motorcycle->id])
@@ -110,7 +172,7 @@ class MotorcycleController extends Controller
     public function update(Request $request, Motorcycle $motorcycle): RedirectResponse
     {
         $this->cleanedInput($request);
-        $motorcycle->update($request->validate($this->rules($motorcycle)));
+        DB::transaction(fn () => $motorcycle->update($this->validated($request, $motorcycle)));
 
         return redirect()->route('motorcycles.show', $motorcycle)->with('status', 'Motorcycle updated.');
     }

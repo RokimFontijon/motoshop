@@ -35,6 +35,8 @@ class JobOrderController extends Controller
             'amount_paid' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'service_type_ids' => ['nullable', 'array'],
             'service_type_ids.*' => ['integer', 'exists:service_types,id'],
+            // Work that is not in the checkbox list, typed in (comma-separated), e.g. "Battery Replacement".
+            'other_services' => ['nullable', 'string', 'max:255'],
         ];
 
         if ($creating) {
@@ -124,6 +126,29 @@ class JobOrderController extends Controller
         return null;
     }
 
+    /**
+     * Turns the typed "other work done" (comma-separated) into service type ids.
+     * A name that already exists (any capitalization) is reused; a new one is
+     * added to the list, so next time it appears as a checkbox.
+     */
+    private function otherServiceIds(?string $typed): array
+    {
+        $ids = [];
+
+        foreach (explode(',', (string) $typed) as $name) {
+            $name = trim(preg_replace('/\s+/', ' ', $name));
+            if ($name === '') {
+                continue;
+            }
+
+            $name = ucwords(mb_substr($name, 0, 80));   // "battery replacement" -> "Battery Replacement"
+            $existing = ServiceType::whereRaw('lower(name) = ?', [mb_strtolower($name)])->first();
+            $ids[] = ($existing ?? ServiceType::create(['name' => $name]))->id;
+        }
+
+        return $ids;
+    }
+
     public function index(Request $request)
     {
         $search = trim((string) $request->query('q', ''));
@@ -194,7 +219,7 @@ class JobOrderController extends Controller
         $data['mechanic_id'] = $user->isAdmin() ? ($data['mechanic_id'] ?? $user->id) : $user->id;
 
         $jobOrder = DB::transaction(function () use ($data) {
-            $jobOrder = JobOrder::create(Arr::except($data, 'service_type_ids'));
+            $jobOrder = JobOrder::create(Arr::except($data, ['service_type_ids', 'other_services']));
             $jobOrder->update(['job_number' => sprintf('JO-%05d', $jobOrder->id)]);
             $jobOrder->serviceTypes()->sync($data['service_type_ids'] ?? []);
 
@@ -222,6 +247,8 @@ class JobOrderController extends Controller
     public function edit(Request $request, JobOrder $jobOrder)
     {
         $this->ensureCanEdit($request, $jobOrder);
+        // The parts already used, for the bill summary on the edit page.
+        $jobOrder->load('partLines.part');
 
         return view('job_orders.edit', [
             'jobOrder' => $jobOrder,
@@ -251,8 +278,10 @@ class JobOrderController extends Controller
         }
 
         DB::transaction(function () use ($jobOrder, $data) {
-            $jobOrder->update(Arr::except($data, 'service_type_ids'));
-            $jobOrder->serviceTypes()->sync($data['service_type_ids'] ?? []);
+            $jobOrder->update(Arr::except($data, ['service_type_ids', 'other_services']));
+            // Ticked services + any typed "other work done" (added to the list if new).
+            $serviceIds = array_merge($data['service_type_ids'] ?? [], $this->otherServiceIds($data['other_services'] ?? null));
+            $jobOrder->serviceTypes()->sync(array_unique($serviceIds));
 
             Motorcycle::whereKey($jobOrder->motorcycle_id)
                 ->where('current_odometer', '<', $data['odometer_at_service'])
