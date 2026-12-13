@@ -16,7 +16,7 @@ Made for **COMP 016 (Web Development)** and **COMP 018 (Database Administration)
 
 | Software | Version | Notes |
 |---|---|---|
-| PHP | 8.4 or newer | The `pdo_pgsql` and `pgsql` extensions must be **enabled** (see Troubleshooting) |
+| PHP | 8.3 or newer | The `pdo_pgsql` and `pgsql` extensions must be **enabled** (see Troubleshooting) |
 | Composer | 2.x | |
 | PostgreSQL | 14 or newer | Tested on 16. The `psql` command must work in your terminal |
 | Git Bash | any | Windows only. The backup/restore scripts are `bash` scripts |
