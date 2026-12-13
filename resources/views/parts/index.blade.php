@@ -44,7 +44,7 @@
                     @foreach ($parts as $part)
                         <tr>
                             <td>{{ $part->part_code }}</td>
-                            <td>{{ $part->name }}</td>
+                            <td><a href="{{ route('parts.show', $part) }}">{{ $part->name }}</a></td>
                             <td class="num">&#8369;{{ number_format($part->unit_price, 2) }}</td>
                             <td class="num">
                                 @if ($part->isLowStock())

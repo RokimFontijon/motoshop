@@ -121,3 +121,50 @@ Demo: `psql -U postgres -d motorshop -f database/sql/04_privilege_demo.sql`. Ang
 - **Bukas ang `/register`** (kailangan ng "registration works"), pero mechanic lang ang nagagawa. Sa totoong shop, patayin ito at admin lang ang gumagawa ng account.
 - **Classroom passwords** ang nasa `00_bootstrap.sql`. Palitan sa totoong gamit.
 - **Hindi kasama:** appointment scheduling, SMS, at online payment.
+
+---
+
+## D. Upgrade (phase 2): mga bagong feature at paano ipaliwanag
+
+Isang bagong migration (`2026_12_13_000013_add_stock_movements_payments_and_logs.php`) at isang bagong SQL file (`database/sql/05_upgrades.sql`). Mga test: `tests/Feature/UpgradeTest.php`.
+
+### 1. Dalawang bug na inayos
+
+- **Na-o-overwrite ang stock.** Dati, may `stock_qty` sa edit form ng part. Kung binuksan ng admin ang form noong 10 ang stock, tapos may mechanic na gumamit ng 2 (trigger: naging 8), pagka-save ng admin ay babalik sa 10. Nawawala ang 2. **Ngayon:** hindi na kasama ang `stock_qty` sa `update()`. Ang delivery ay dumadaan sa **Stock in**, na nagdadagdag (`+5`) at hindi nagpapalit ng buong numero. May `lockForUpdate()` pa para walang sabay na pagbabago.
+- **Odometer na back-dated.** Dati, tinitingnan lang kung hindi bumaba kumpara sa **naunang** visit. Kung naglagay ka ng job order na mas lumang petsa pero mas mataas na km kaysa sa **susunod** na visit, pumapasa ito at nasisira ang km/day. **Ngayon:** dalawa na ang check sa `odometerProblem()`.
+
+### 2. Stock movements (audit trail ng inventory)
+
+- Table na `stock_movements`: bawat galaw ng stock (Stock in, Used, Returned, Adjustment), sino, kailan, at kung aling job order.
+- Ang **Used** at **Returned** ay isinusulat ng **trigger** (`fn_adjust_part_stock()`, in-upgrade sa `05_upgrades.sql`). Ang **Stock in** at **Adjustment** ay galing sa `PartController@stockIn`.
+- CHECK constraint: dapat tugma ang sign sa type (`in`/`returned` ay positibo, `used` ay negatibo).
+- **Tanong:** *Bakit may `stock_after`?* Para makita agad ang stock sa bawat punto ng history nang hindi nagku-kuwenta.
+- **Tanong:** *Paano nalalaman ng trigger kung sino ang user?* Binabasa nito ang `app.user_id` na sine-set ng `SetDatabaseSession` middleware (ang ginagamit din ng RLS).
+
+### 3. Bayad (Paid / Partial / Unpaid)
+
+- Bagong column na `job_orders.amount_paid` (CHECK `>= 0`).
+- Mga rule sa `paymentProblem()`: hindi pwedeng mas malaki sa total ang bayad, at **hindi pwedeng i-release** hangga't hindi bayad nang buo.
+- Ang Paid / Partial / Unpaid ay kinukuwenta (`paymentStatusFor()`), hindi naka-store. Parehong prinsipyo ng total: walang naka-store na pwedeng magkamali.
+
+### 4. Status timeline
+
+- Table na `job_order_status_logs` + trigger na `trg_job_orders_status_log` (AFTER INSERT OR UPDATE OF status).
+- Bawat palit ng status (pending → ongoing → completed → released) ay may row: dating status, bagong status, sino, at kailan.
+- **Tanong:** *Bakit trigger at hindi sa controller?* Para hindi malaktawan. Kahit sa psql mo baguhin ang status, may log pa rin.
+
+### 5. Printable receipt
+
+- `GET /job-orders/{id}/print`: sariling page (walang menu), may charges, bayad, balance, pirma, at **"Your next service"** (galing sa `ServiceDueReport`), para alam ng customer kung kailan babalik.
+
+### 6. Follow-up ng service reminder
+
+- Table na `service_reminder_contacts`. Sa dashboard, may **Mark contacted** (Call / SMS / Messenger / Walk-in) at **Copy SMS** (handa nang i-paste na text).
+- Ipinapakita lang ang contact kung ginawa **pagkatapos** ng huling service (luma na ang contact bago noon).
+- Sagot sa "Walang SMS": *"Hindi automatic ang pagpapadala (kailangan ng bayad na SMS gateway), pero naka-record kung sino ang tinawagan o tinext, kailan, at handa na ang mensahe."*
+
+### 7. Iba pa
+
+- **Mechanic dropdown:** mga mechanic lang, kasama ang naka-assign na at ikaw (admin).
+- **`ALLOW_REGISTRATION=false`** sa `.env`: sarado ang `/register` (404) at nawawala ang link sa login.
+- **Monthly sales chart** sa Reports: 12 buwan, `date_trunc('month', ...)` sa PostgreSQL, at CSS lang ang chart (walang library).

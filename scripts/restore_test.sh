@@ -70,6 +70,7 @@ done
 echo
 echo "== 4. Database objects came back =="
 check "trigger"           "1" "$(q "$SCRATCH" "select count(*) from pg_trigger where tgname='trg_job_order_parts_stock'")"
+check "timeline trigger"  "1" "$(q "$SCRATCH" "select count(*) from pg_trigger where tgname='trg_job_orders_status_log'")"
 check "view"              "1" "$(q "$SCRATCH" "select count(*) from pg_views where viewname='v_job_order_totals'")"
 check "functions"         "3" "$(q "$SCRATCH" "select count(*) from pg_proc where proname in ('fn_adjust_part_stock','app_user_id','app_is_admin')")"
 check "RLS policies"      "4" "$(q "$SCRATCH" "select count(*) from pg_policies where tablename='job_orders'")"

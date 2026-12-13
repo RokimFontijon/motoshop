@@ -13,6 +13,25 @@
     </div>
 
     <div class="card">
+        <h2>Monthly sales <span class="hint">last 12 months, completed and released job orders only</span></h2>
+        @php($maxMonth = max($salesPerMonth->max('revenue'), 1))
+        <div class="bars" role="img" aria-label="Bar chart of sales per month">
+            @foreach ($salesPerMonth as $month)
+                <div class="chart-col" title="{{ $month['label'] }} {{ $month['year'] }}: &#8369;{{ number_format($month['revenue'], 2) }}">
+                    <span class="bar-value">{{ $month['revenue'] > 0 ? '₱'.number_format($month['revenue'] / 1000, 1).'k' : '' }}</span>
+                    <div class="bar-fill" style="height: {{ round($month['revenue'] / $maxMonth * 80, 1) }}%;"></div>
+                </div>
+            @endforeach
+        </div>
+        <div class="bar-labels">
+            @foreach ($salesPerMonth as $month)
+                <span>{{ $month['label'] }}</span>
+            @endforeach
+        </div>
+        <p class="hint" style="margin-bottom: 0;">12-month total: <strong>&#8369;{{ number_format($salesPerMonth->sum('revenue'), 2) }}</strong></p>
+    </div>
+
+    <div class="card" style="margin-top: 1.25rem;">
         <h2>Daily sales <span class="hint">last 30 days, completed and released job orders only</span></h2>
         @if ($salesPerDay->isEmpty())
             <p class="empty">No finished job orders in the last 30 days.</p>

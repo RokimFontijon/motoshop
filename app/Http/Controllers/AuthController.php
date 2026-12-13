@@ -46,12 +46,16 @@ class AuthController extends Controller
 
     public function showRegister()
     {
+        $this->ensureRegistrationIsOpen();
+
         return view('auth.register');
     }
 
     /** Public registration always creates a mechanic. Only an admin can create another admin. */
     public function register(Request $request): RedirectResponse
     {
+        $this->ensureRegistrationIsOpen();
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
@@ -69,5 +73,11 @@ class AuthController extends Controller
         $request->session()->regenerate();
 
         return redirect()->route('dashboard')->with('status', 'Welcome! Your mechanic account is ready.');
+    }
+
+    /** ALLOW_REGISTRATION=false in .env closes the public sign-up (404). */
+    private function ensureRegistrationIsOpen(): void
+    {
+        abort_unless(config('app.allow_registration'), 404);
     }
 }

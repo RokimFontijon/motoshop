@@ -16,6 +16,16 @@ return [
     'name' => env('APP_NAME', 'Laravel'),
 
     /*
+    | Shop details printed on the job order receipt, and whether the public
+    | /register page is open. In a real shop set ALLOW_REGISTRATION=false so
+    | only an admin can create staff accounts (Staff page).
+    */
+
+    'shop_address' => env('SHOP_ADDRESS', ''),
+    'shop_phone' => env('SHOP_PHONE', ''),
+    'allow_registration' => (bool) env('ALLOW_REGISTRATION', true),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Environment
     |--------------------------------------------------------------------------

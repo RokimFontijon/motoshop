@@ -15,7 +15,7 @@ class JobOrder extends Model
 
     protected $fillable = [
         'job_number', 'motorcycle_id', 'mechanic_id', 'service_date',
-        'odometer_at_service', 'complaint', 'status', 'labor_cost',
+        'odometer_at_service', 'complaint', 'status', 'labor_cost', 'amount_paid',
     ];
 
     protected function casts(): array
@@ -23,6 +23,7 @@ class JobOrder extends Model
         return [
             'service_date' => 'date',
             'labor_cost' => 'decimal:2',
+            'amount_paid' => 'decimal:2',
         ];
     }
 
@@ -46,6 +47,12 @@ class JobOrder extends Model
     public function partLines(): HasMany
     {
         return $this->hasMany(JobOrderPart::class);
+    }
+
+    /** The status timeline, oldest first (written by a database trigger). */
+    public function statusLogs(): HasMany
+    {
+        return $this->hasMany(JobOrderStatusLog::class)->orderBy('changed_at')->orderBy('id');
     }
 
     /** Work that is finished. Only finished visits count as history for due dates. */
@@ -77,5 +84,27 @@ class JobOrder extends Model
     public function grandTotal(): float
     {
         return (float) $this->labor_cost + $this->partsTotal();
+    }
+
+    /** What the customer still owes. Never below zero. */
+    public function balance(): float
+    {
+        return max(0, round($this->grandTotal() - (float) $this->amount_paid, 2));
+    }
+
+    /** paid, partial or unpaid. */
+    public function paymentStatus(): string
+    {
+        return self::paymentStatusFor($this->grandTotal(), (float) $this->amount_paid);
+    }
+
+    /** Same rule, when the total is already known (for example from the v_job_order_totals view). */
+    public static function paymentStatusFor(float $total, float $paid): string
+    {
+        if ($paid >= $total) {
+            return 'paid';
+        }
+
+        return $paid > 0 ? 'partial' : 'unpaid';
     }
 }

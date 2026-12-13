@@ -16,7 +16,7 @@ Made for **COMP 016 (Web Development)** and **COMP 018 (Database Administration)
 
 | Software | Version | Notes |
 |---|---|---|
-| PHP | 8.3 or newer | The `pdo_pgsql` and `pgsql` extensions must be **enabled** (see Troubleshooting) |
+| PHP | 8.4 or newer | The `pdo_pgsql` and `pgsql` extensions must be **enabled** (see Troubleshooting) |
 | Composer | 2.x | |
 | PostgreSQL | 14 or newer | Tested on 16. The `psql` command must work in your terminal |
 | Git Bash | any | Windows only. The backup/restore scripts are `bash` scripts |
@@ -71,6 +71,12 @@ composer test
 - **Inventory:** stock goes down automatically when a part is added to a job order, and is returned when it is removed (database trigger). The dashboard lists low-stock parts.
 - **Service reminders:** the dashboard shows which services are **Overdue**, **Due soon** (within 14 days) or **OK**, and the **Reports** page compares the estimated due date with the date the customer actually came back.
 - **Roles:** admins can do everything; mechanics can only change their own job orders (checked in the controller **and** again in PostgreSQL).
+- **Stock history:** every delivery, use, return and adjustment of a part is logged (`stock_movements`). Deliveries use **Stock in** on the part's page, so a saved edit form can never overwrite the stock.
+- **Payments:** each job order shows Paid / Partial / Unpaid and its balance. It can only be **released** when fully paid.
+- **Status timeline:** every status change is logged by a trigger, with who and when.
+- **Printable receipt:** `Print receipt` on a job order opens a clean page with the charges, balance and the next service dates.
+- **Reminder follow-up:** on the dashboard, staff can mark a reminder as contacted (call, SMS, Messenger, walk-in) and copy a ready-made SMS.
+- **Closing registration:** set `ALLOW_REGISTRATION=false` in `.env` to hide `/register`.
 
 ### How the next due date is computed
 
@@ -100,7 +106,7 @@ app/Http/Middleware/        EnsureRole (admin check), SetDatabaseSession (tells 
 app/Services/               ServiceDueCalculator (the rules), ServiceDueReport (connects them to the database)
 routes/web.php              All routes, grouped by guest / auth / admin
 resources/views/            Blade pages (layout, dashboard, customers, motorcycles, job orders, parts, users, reports)
-database/migrations/        12 migrations for this project (schema, constraints)
+database/migrations/        13 migrations for this project (schema, constraints)
 database/sql/               Plain SQL for COMP 018 (see section 6)
 database/seeders/           Roles, catalog (models, intervals, parts) and fictional demo data
 scripts/                    backup.sh, restore.sh, restore_test.sh
@@ -118,6 +124,7 @@ ERD: [`docs/erd.png`](docs/erd.png) (source: `docs/erd.mmd`).
 | Indexes and EXPLAIN | `database/sql/03_explain_demo.sql`, `docs/explain_output.txt` | `psql -U shop_owner -d motorshop -f database/sql/03_explain_demo.sql` |
 | Function and trigger | `database/sql/01_db_objects.sql` | `fn_adjust_part_stock()` + trigger `trg_job_order_parts_stock` |
 | View | `database/sql/01_db_objects.sql` | `v_job_order_totals` |
+| Audit triggers (upgrade) | `database/sql/05_upgrades.sql` | Stock movements log + `trg_job_orders_status_log` (job order timeline) |
 | Roles and privileges | `database/sql/00_bootstrap.sql`, `02_privileges.sql`, `04_privilege_demo.sql` | Four roles with different rights; `docs/privilege_demo_output.txt` |
 | Row level security | `database/sql/01_db_objects.sql` | Policies on `job_orders`; the demo shows mechanic vs admin |
 | Backup | `scripts/backup.sh` | `bash scripts/backup.sh` |

@@ -1,4 +1,5 @@
-{{-- Service reminder table. Needs $rows (from ServiceDueReport). Optional $compact hides the motorcycle columns. --}}
+{{-- Service reminder table. Needs $rows (from ServiceDueReport). Optional $compact hides the motorcycle columns.
+     The Follow-up column records that the customer was called / texted, and has a ready-to-copy SMS. --}}
 @php($compact = $compact ?? false)
 
 @if (count($rows) === 0)
@@ -17,6 +18,7 @@
                 <th>When</th>
                 <th>Based on</th>
                 <th>Status</th>
+                <th>Follow-up</th>
             </tr>
             </thead>
             <tbody>
@@ -55,9 +57,61 @@
                             {{ ['overdue' => 'Overdue', 'due_soon' => 'Due soon', 'ok' => 'OK'][$row['status']] }}
                         </span>
                     </td>
+                    <td>
+                        @if ($row['status'] === 'ok')
+                            <span class="small">-</span>
+                        @else
+                            @php($customer = $row['motorcycle']->customer)
+                            @php($sms = 'Hi '.\Illuminate\Support\Str::before($customer->full_name, ' ').'! This is '.config('app.name').'. Your '
+                                .$row['motorcycle']->motorcycleModel->label().' ('.$row['motorcycle']->plate_number.') is due for '
+                                .$row['service'].' around '.\Illuminate\Support\Carbon::parse($row['next_due'])->format('M d').'. '
+                                .'Please call or text us to book. Thank you!')
+                            <div class="followup">
+                                @if ($row['last_contact'])
+                                    <span class="contacted">
+                                        &#10003; {{ \App\Models\ServiceReminderContact::METHODS[$row['last_contact']->method] }} {{ $row['last_contact']->contacted_at->format('M d') }}{{ $row['last_contact']->user ? ' · '.$row['last_contact']->user->name : '' }}
+                                    </span>
+                                @endif
+                                <form method="POST" action="{{ route('reminders.contacts.store') }}">
+                                    @csrf
+                                    <input type="hidden" name="motorcycle_id" value="{{ $row['motorcycle']->id }}">
+                                    <input type="hidden" name="service_type_id" value="{{ $row['service_type_id'] }}">
+                                    <select name="method" aria-label="How the customer was contacted">
+                                        @foreach (\App\Models\ServiceReminderContact::METHODS as $value => $label)
+                                            <option value="{{ $value }}">{{ $label }}</option>
+                                        @endforeach
+                                    </select>
+                                    <button type="submit" class="btn btn-outline btn-sm">Mark contacted</button>
+                                </form>
+                                <button type="button" class="btn btn-outline btn-sm" data-sms="{{ $sms }}" onclick="copySms(this)"
+                                        title="{{ $sms }}">Copy SMS</button>
+                            </div>
+                        @endif
+                    </td>
                 </tr>
             @endforeach
             </tbody>
         </table>
     </div>
 @endif
+
+@once
+    <script>
+        // Copies the reminder text so it can be pasted into an SMS or Messenger.
+        function copySms(button) {
+            const text = button.dataset.sms;
+            const done = () => { button.textContent = 'Copied!'; setTimeout(() => button.textContent = 'Copy SMS', 1500); };
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text).then(done);
+            } else {
+                const box = document.createElement('textarea');
+                box.value = text;
+                document.body.appendChild(box);
+                box.select();
+                document.execCommand('copy');
+                box.remove();
+                done();
+            }
+        }
+    </script>
+@endonce

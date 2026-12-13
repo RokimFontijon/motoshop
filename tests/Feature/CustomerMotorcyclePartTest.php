@@ -155,10 +155,11 @@ class CustomerMotorcyclePartTest extends TestCase
             ->assertRedirect('/parts');
         $part = Part::firstOrFail();
 
+        // Editing a part never changes its stock (deliveries go through Stock in), even if stock_qty is sent.
         $this->put("/parts/{$part->id}", ['part_code' => 'SPK-1', 'name' => 'Spark Plug', 'unit_price' => 200, 'stock_qty' => 35, 'reorder_level' => 5])
             ->assertRedirect('/parts');
         $this->assertSame('200.00', $part->fresh()->unit_price);
-        $this->assertSame(35, $part->fresh()->stock_qty);
+        $this->assertSame(20, $part->fresh()->stock_qty);
 
         $this->delete("/parts/{$part->id}")->assertRedirect('/parts');
         $this->assertSame(0, Part::count());

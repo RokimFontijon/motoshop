@@ -47,6 +47,14 @@
                @class(['invalid' => $errors->has('labor_cost')])>
         @error('labor_cost') <span class="field-error">{{ $message }}</span> @enderror
     </div>
+    <div>
+        <label for="amount_paid">Amount paid (&#8369;)</label>
+        <input type="number" id="amount_paid" name="amount_paid" min="0" step="0.01"
+               value="{{ old('amount_paid', $jobOrder->amount_paid ?? 0) }}"
+               @class(['invalid' => $errors->has('amount_paid')])>
+        <span class="hint">Total = labor + parts. A job order can be <strong>released</strong> only when fully paid.</span>
+        @error('amount_paid') <span class="field-error">{{ $message }}</span> @enderror
+    </div>
 
     @if ($isAdmin)
         <div class="full">

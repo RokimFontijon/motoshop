@@ -13,7 +13,7 @@
             @if ($canEdit)
                 <a class="btn btn-outline" href="{{ route('job-orders.edit', $jobOrder) }}">Edit</a>
             @endif
-            <button type="button" class="btn btn-outline" onclick="window.print()">Print</button>
+            <a class="btn btn-outline" href="{{ route('job-orders.print', $jobOrder) }}" target="_blank">Print receipt</a>
             @if (auth()->user()->isAdmin())
                 <form method="POST" action="{{ route('job-orders.destroy', $jobOrder) }}" class="inline"
                       onsubmit="return confirm('Delete this job order? Its parts will be returned to stock.');">
@@ -100,6 +100,11 @@
                 <tr><td>Parts total</td><td class="num">&#8369;{{ number_format($jobOrder->partsTotal(), 2) }}</td></tr>
                 <tr><td>Labor</td><td class="num">&#8369;{{ number_format($jobOrder->labor_cost, 2) }}</td></tr>
                 <tr><td><strong>Grand total</strong></td><td class="num"><strong>&#8369;{{ number_format($jobOrder->grandTotal(), 2) }}</strong></td></tr>
+                <tr><td>Paid</td><td class="num">&#8369;{{ number_format($jobOrder->amount_paid, 2) }}</td></tr>
+                <tr>
+                    <td><strong>Balance</strong> @include('partials.payment-badge', ['jobOrder' => $jobOrder])</td>
+                    <td class="num"><strong>&#8369;{{ number_format($jobOrder->balance(), 2) }}</strong></td>
+                </tr>
                 </tfoot>
             </table>
         </div>
@@ -126,6 +131,23 @@
                 <button type="submit" class="btn">Add part</button>
             </form>
             <p class="hint" style="margin-bottom: 0;">The stock goes down automatically when you add a part (a database trigger does it).</p>
+        @endif
+    </div>
+
+    <div class="card" style="margin-top: 1.25rem;">
+        <h2>Status timeline <span class="hint">recorded automatically by a database trigger</span></h2>
+        @if ($jobOrder->statusLogs->isEmpty())
+            <p class="empty">No status changes recorded.</p>
+        @else
+            <ol class="timeline">
+                @foreach ($jobOrder->statusLogs as $log)
+                    <li>
+                        @include('partials.status-badge', ['status' => $log->to_status])
+                        <span>{{ $log->from_status ? 'from '.ucfirst($log->from_status) : 'created' }}</span>
+                        <span class="small">{{ $log->changed_at->format('M d, Y g:i A') }}{{ $log->changedBy ? ' · '.$log->changedBy->name : '' }}</span>
+                    </li>
+                @endforeach
+            </ol>
         @endif
     </div>
 @endsection

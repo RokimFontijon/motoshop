@@ -36,7 +36,7 @@
             <div class="table-wrap">
                 <table class="table">
                     <thead>
-                    <tr><th>Job</th><th>Date</th><th>Motorcycle</th><th>Mechanic</th><th>Status</th><th class="num">Total</th></tr>
+                    <tr><th>Job</th><th>Date</th><th>Motorcycle</th><th>Mechanic</th><th>Status</th><th>Payment</th><th class="num">Total</th></tr>
                     </thead>
                     <tbody>
                     @foreach ($jobOrders as $jobOrder)
@@ -48,6 +48,7 @@
                                 <span class="small">{{ $jobOrder->motorcycle->customer->full_name }}</span></td>
                             <td>{{ $jobOrder->mechanic?->name ?? '-' }}</td>
                             <td>@include('partials.status-badge', ['status' => $jobOrder->status])</td>
+                            <td>@include('partials.payment-badge', ['status' => \App\Models\JobOrder::paymentStatusFor((float) $jobOrder->grand_total, (float) $jobOrder->amount_paid)])</td>
                             <td class="num">&#8369;{{ number_format($jobOrder->grand_total, 2) }}</td>
                         </tr>
                     @endforeach

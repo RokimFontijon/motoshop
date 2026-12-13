@@ -8,6 +8,7 @@ use App\Models\Motorcycle;
 use App\Models\Part;
 use App\Models\ServiceType;
 use App\Models\User;
+use App\Services\ServiceDueReport;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -26,16 +27,24 @@ class JobOrderController extends Controller
             'complaint' => ['nullable', 'string', 'max:1000'],
             'status' => ['required', Rule::in(JobOrder::STATUSES)],
             'labor_cost' => ['required', 'numeric', 'min:0', 'max:9999999'],
+            'amount_paid' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'service_type_ids' => ['nullable', 'array'],
             'service_type_ids.*' => ['integer', 'exists:service_types,id'],
         ];
     }
 
-    private function formData(): array
+    private function formData(?JobOrder $jobOrder = null): array
     {
         return [
             'motorcycles' => Motorcycle::with(['customer', 'motorcycleModel'])->orderBy('plate_number')->get(),
-            'mechanics' => User::with('role')->orderBy('name')->get(),
+            // Only mechanics, plus whoever is already assigned and the admin who is filling in the form.
+            'mechanics' => User::with('role')
+                ->where(function ($query) use ($jobOrder) {
+                    $query->whereHas('role', fn ($q) => $q->where('name', 'mechanic'))
+                        ->orWhereIn('id', array_filter([$jobOrder?->mechanic_id, auth()->id()]));
+                })
+                ->orderBy('name')
+                ->get(),
             'serviceTypes' => ServiceType::orderBy('name')->get(),
             'statuses' => JobOrder::STATUSES,
         ];
@@ -57,13 +66,47 @@ class JobOrderController extends Controller
      */
     private function odometerProblem(array $data, ?JobOrder $ignore = null): ?string
     {
-        $earlierReading = JobOrder::where('motorcycle_id', $data['motorcycle_id'])
+        $otherVisits = fn () => JobOrder::where('motorcycle_id', $data['motorcycle_id'])
+            ->when($ignore, fn ($query) => $query->whereKeyNot($ignore->id));
+
+        // 1. Not lower than any visit on or before this date.
+        $earlierReading = $otherVisits()
             ->whereDate('service_date', '<=', $data['service_date'])
-            ->when($ignore, fn ($query) => $query->whereKeyNot($ignore->id))
             ->max('odometer_at_service');
 
         if ($earlierReading !== null && $data['odometer_at_service'] < $earlierReading) {
             return 'This motorcycle already has an earlier reading of '.number_format($earlierReading).' km. The odometer cannot go backwards.';
+        }
+
+        // 2. Not higher than any visit AFTER this date (a back-dated job order).
+        $laterReading = $otherVisits()
+            ->whereDate('service_date', '>', $data['service_date'])
+            ->min('odometer_at_service');
+
+        if ($laterReading !== null && $data['odometer_at_service'] > $laterReading) {
+            return 'A later visit already shows '.number_format($laterReading).' km. A reading on an earlier date cannot be higher than that.';
+        }
+
+        return null;
+    }
+
+    /**
+     * Payment rules. The total is labor + the parts already on the job order
+     * (a new job order has no parts yet).
+     *   - the payment cannot be more than the total
+     *   - a job order can only be RELEASED when it is fully paid
+     */
+    private function paymentProblem(array $data, ?JobOrder $jobOrder = null): ?string
+    {
+        $paid = (float) ($data['amount_paid'] ?? 0);
+        $total = round((float) $data['labor_cost'] + ($jobOrder ? $jobOrder->partsTotal() : 0), 2);
+
+        if ($paid > $total) {
+            return 'The payment (₱'.number_format($paid, 2).') is more than the total (₱'.number_format($total, 2).').';
+        }
+
+        if ($data['status'] === 'released' && $paid < $total) {
+            return 'Release only after full payment. Balance: ₱'.number_format($total - $paid, 2).'.';
         }
 
         return null;
@@ -119,9 +162,14 @@ class JobOrderController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate($this->rules());
+        $data['amount_paid'] = $data['amount_paid'] ?? 0;
 
         if ($problem = $this->odometerProblem($data)) {
             return back()->withInput()->withErrors(['odometer_at_service' => $problem]);
+        }
+
+        if ($problem = $this->paymentProblem($data)) {
+            return back()->withInput()->withErrors(['amount_paid' => $problem]);
         }
 
         // A mechanic always owns the job orders they create. An admin may pick the mechanic.
@@ -146,7 +194,7 @@ class JobOrderController extends Controller
 
     public function show(JobOrder $jobOrder)
     {
-        $jobOrder->load(['motorcycle.customer', 'motorcycle.motorcycleModel', 'mechanic', 'serviceTypes', 'partLines.part']);
+        $jobOrder->load(['motorcycle.customer', 'motorcycle.motorcycleModel', 'mechanic', 'serviceTypes', 'partLines.part', 'statusLogs.changedBy']);
 
         return view('job_orders.show', [
             'jobOrder' => $jobOrder,
@@ -161,7 +209,7 @@ class JobOrderController extends Controller
         return view('job_orders.edit', [
             'jobOrder' => $jobOrder,
             'selectedServices' => $jobOrder->serviceTypes()->pluck('service_types.id')->all(),
-        ] + $this->formData());
+        ] + $this->formData($jobOrder));
     }
 
     public function update(Request $request, JobOrder $jobOrder): RedirectResponse
@@ -169,9 +217,15 @@ class JobOrderController extends Controller
         $this->ensureCanEdit($request, $jobOrder);
 
         $data = $request->validate($this->rules());
+        $data['amount_paid'] = $data['amount_paid'] ?? 0;
 
         if ($problem = $this->odometerProblem($data, $jobOrder)) {
             return back()->withInput()->withErrors(['odometer_at_service' => $problem]);
+        }
+
+        $jobOrder->load('partLines');
+        if ($problem = $this->paymentProblem($data, $jobOrder)) {
+            return back()->withInput()->withErrors(['amount_paid' => $problem]);
         }
 
         // Only an admin may move a job order to another mechanic.
@@ -189,6 +243,20 @@ class JobOrderController extends Controller
         });
 
         return redirect()->route('job-orders.show', $jobOrder)->with('status', 'Job order updated.');
+    }
+
+    /**
+     * A printable job order / service receipt (its own page, no menu).
+     * It also shows when each service is due next, so the customer knows when to come back.
+     */
+    public function print(JobOrder $jobOrder, ServiceDueReport $report)
+    {
+        $jobOrder->load(['motorcycle.customer', 'motorcycle.motorcycleModel', 'mechanic', 'serviceTypes', 'partLines.part']);
+
+        return view('job_orders.print', [
+            'jobOrder' => $jobOrder,
+            'nextDue' => $report->dueRows($jobOrder->motorcycle_id),
+        ]);
     }
 
     /** Admin only (see routes/web.php). The parts used are given back to stock by the database trigger. */

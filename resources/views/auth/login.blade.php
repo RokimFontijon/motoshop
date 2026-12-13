@@ -26,7 +26,9 @@
             </form>
         </div>
 
-        <p style="text-align: center;">No account yet? <a href="{{ route('register') }}">Register as a mechanic</a></p>
+        @if (config('app.allow_registration'))
+            <p style="text-align: center;">No account yet? <a href="{{ route('register') }}">Register as a mechanic</a></p>
+        @endif
 
         @if (app()->environment('local'))
             <div class="demo-box">

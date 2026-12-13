@@ -96,6 +96,9 @@ return [
             'prefix' => '',
             'prefix_indexes' => true,
             'search_path' => 'public',
+            // Same clock as the app (config/app.php), so times written by
+            // database triggers (now()) match times written by Laravel.
+            'timezone' => env('DB_TIMEZONE', 'Asia/Manila'),
             'sslmode' => env('DB_SSLMODE', 'prefer'),
         ],
 

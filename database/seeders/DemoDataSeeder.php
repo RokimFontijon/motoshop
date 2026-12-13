@@ -77,6 +77,11 @@ class DemoDataSeeder extends Seeder
                         'unit_price' => $parts[$code]->unit_price,
                     ]);
                 }
+
+                // Released work was paid in full (the rule in JobOrderController::paymentProblem).
+                if ($jobOrder->status === 'released') {
+                    $jobOrder->update(['amount_paid' => $jobOrder->load('partLines')->grandTotal()]);
+                }
             }
         }
     }

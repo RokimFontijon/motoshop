@@ -7,6 +7,7 @@ use App\Models\Part;
 use App\Models\Role;
 use App\Models\ServiceInterval;
 use App\Models\ServiceType;
+use App\Models\StockMovement;
 use Illuminate\Database\Seeder;
 
 /** Reference data. The values live in database/seeders/data/catalog.php so they are easy to edit. */
@@ -49,13 +50,24 @@ class CatalogSeeder extends Seeder
         }
 
         foreach ($catalog['parts'] as [$code, $name, $price, $stock, $reorder]) {
-            Part::create([
+            $part = Part::create([
                 'part_code' => $code,
                 'name' => $name,
                 'unit_price' => $price,
                 'stock_qty' => $stock,
                 'reorder_level' => $reorder,
             ]);
+
+            // First line of the part's stock history.
+            if ($stock > 0) {
+                StockMovement::create([
+                    'part_id' => $part->id,
+                    'type' => 'in',
+                    'quantity' => $stock,
+                    'stock_after' => $stock,
+                    'note' => 'Opening stock',
+                ]);
+            }
         }
     }
 }

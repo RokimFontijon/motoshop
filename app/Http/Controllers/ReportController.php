@@ -22,6 +22,20 @@ class ReportController extends Controller
             ->orderByDesc('job_orders.service_date')
             ->get();
 
+        // Sales per month for the last 12 months (PostgreSQL date_trunc groups the dates by month).
+        $monthly = $finished()
+            ->where('job_orders.service_date', '>=', now()->startOfMonth()->subMonths(11)->toDateString())
+            ->selectRaw("to_char(date_trunc('month', job_orders.service_date), 'YYYY-MM') as month, count(*) as jobs, sum(totals.grand_total) as revenue")
+            ->groupByRaw("date_trunc('month', job_orders.service_date)")
+            ->pluck('revenue', 'month');
+
+        // Fill in months with no sales so the chart always has 12 bars.
+        $salesPerMonth = collect(range(11, 0))->map(function ($monthsAgo) use ($monthly) {
+            $month = now()->startOfMonth()->subMonths($monthsAgo);
+
+            return ['label' => $month->format('M'), 'year' => $month->format('Y'), 'revenue' => (float) ($monthly[$month->format('Y-m')] ?? 0)];
+        });
+
         $topCustomers = $finished()
             ->join('motorcycles', 'motorcycles.id', '=', 'job_orders.motorcycle_id')
             ->join('customers', 'customers.id', '=', 'motorcycles.customer_id')
@@ -50,6 +64,7 @@ class ReportController extends Controller
         return view('reports.index', [
             'salesPerDay' => $salesPerDay,
             'salesTotal' => $salesPerDay->sum('revenue'),
+            'salesPerMonth' => $salesPerMonth,
             'topCustomers' => $topCustomers,
             'topServices' => $topServices,
             'partsUsage' => $partsUsage,

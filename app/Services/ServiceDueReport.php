@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Motorcycle;
+use App\Models\ServiceReminderContact;
 use DateTimeImmutable;
 use Illuminate\Support\Collection;
 
@@ -26,6 +27,7 @@ class ServiceDueReport
     {
         $today ??= new DateTimeImmutable('today');
         $rows = [];
+        $contacts = $this->latestContacts($motorcycleId);
 
         foreach ($this->motorcycles($motorcycleId) as $motorcycle) {
             $visits = $this->visitsOf($motorcycle);
@@ -42,9 +44,17 @@ class ServiceDueReport
                     continue; // this service was never done on this motorcycle
                 }
 
+                // The last time the shop reached out about this service, if it was AFTER the service was done.
+                $contact = $contacts[$motorcycle->id.'-'.$interval->service_type_id] ?? null;
+                if ($contact && $contact->contacted_at->format('Y-m-d') < $lastService['date']) {
+                    $contact = null;
+                }
+
                 $rows[] = [
                     'motorcycle' => $motorcycle,
+                    'service_type_id' => $interval->service_type_id,
                     'service' => $interval->serviceType->name,
+                    'last_contact' => $contact,
                     'km_per_day' => $usage['km_per_day'],
                     'usage_source' => $usage['source'],
                     'last_serviced_on' => $lastService['date'],
@@ -96,6 +106,28 @@ class ServiceDueReport
     }
 
     // ----------------------------------------------------------------
+
+    /**
+     * The newest reminder contact of each (motorcycle, service type), keyed "motorcycleId-serviceTypeId".
+     *
+     * @return array<string, ServiceReminderContact>
+     */
+    private function latestContacts(?int $motorcycleId = null): array
+    {
+        $latest = [];
+
+        ServiceReminderContact::query()
+            ->when($motorcycleId, fn ($query) => $query->where('motorcycle_id', $motorcycleId))
+            ->with('user')
+            ->orderBy('contacted_at')
+            ->orderBy('id')
+            ->get()
+            ->each(function ($contact) use (&$latest) {
+                $latest[$contact->motorcycle_id.'-'.$contact->service_type_id] = $contact; // later rows win
+            });
+
+        return $latest;
+    }
 
     private function motorcycles(?int $motorcycleId = null): Collection
     {

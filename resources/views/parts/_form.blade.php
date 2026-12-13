@@ -19,13 +19,22 @@
         <span class="hint">A price change does not change old job orders. They keep the price at that time.</span>
         @error('unit_price') <span class="field-error">{{ $message }}</span> @enderror
     </div>
-    <div>
-        <label for="stock_qty">Stock on hand</label>
-        <input type="number" id="stock_qty" name="stock_qty" min="0"
-               value="{{ old('stock_qty', $part->stock_qty) }}" required @class(['invalid' => $errors->has('stock_qty')])>
-        <span class="hint">Use this to record a delivery. Parts used in job orders are subtracted automatically.</span>
-        @error('stock_qty') <span class="field-error">{{ $message }}</span> @enderror
-    </div>
+    @if ($part->exists)
+        <div>
+            <label>Stock on hand</label>
+            <p style="margin: .35rem 0;"><strong>{{ $part->stock_qty }}</strong></p>
+            <span class="hint">To record a delivery or correct the count, use
+                <a href="{{ route('parts.show', $part) }}">Stock in / Adjust</a>. Every change is logged.</span>
+        </div>
+    @else
+        <div>
+            <label for="stock_qty">Opening stock</label>
+            <input type="number" id="stock_qty" name="stock_qty" min="0"
+                   value="{{ old('stock_qty', $part->stock_qty) }}" required @class(['invalid' => $errors->has('stock_qty')])>
+            <span class="hint">How many you have right now. Later deliveries use Stock in.</span>
+            @error('stock_qty') <span class="field-error">{{ $message }}</span> @enderror
+        </div>
+    @endif
     <div>
         <label for="reorder_level">Reorder level</label>
         <input type="number" id="reorder_level" name="reorder_level" min="0"
