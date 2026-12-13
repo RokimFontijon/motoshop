@@ -75,7 +75,9 @@ class JobOrderTest extends TestCase
         $motorcycle = $this->makeMotorcycle();
         $this->actingAs($this->makeUser('mechanic'));
 
-        $this->post('/job-orders', [])->assertSessionHasErrors(['motorcycle_id', 'service_date', 'odometer_at_service', 'status', 'labor_cost']);
+                // Creating is only the intake: status and labor cost are filled in later (Edit), so they are not required here.
+        $this->post('/job-orders', [])->assertSessionHasErrors(['motorcycle_id', 'service_date', 'odometer_at_service'])
+            ->assertSessionDoesntHaveErrors(['status', 'labor_cost']);
 
         $this->post('/job-orders', $this->jobOrderForm($motorcycle, ['service_date' => now()->addDays(3)->toDateString()]))
             ->assertSessionHasErrors('service_date');

@@ -17,9 +17,14 @@ use Illuminate\Validation\Rule;
 
 class JobOrderController extends Controller
 {
-    private function rules(): array
+    /**
+     * Creating a job order is only the INTAKE (the bike arrives): motorcycle,
+     * date, odometer and complaint. Status, labor, payment and services done
+     * are optional here and are filled in later on the Edit page.
+     */
+    private function rules(bool $creating = false): array
     {
-        return [
+        $rules = [
             'motorcycle_id' => ['required', 'exists:motorcycles,id'],
             'mechanic_id' => ['nullable', 'exists:users,id'],
             'service_date' => ['required', 'date', 'before_or_equal:today'],
@@ -31,6 +36,13 @@ class JobOrderController extends Controller
             'service_type_ids' => ['nullable', 'array'],
             'service_type_ids.*' => ['integer', 'exists:service_types,id'],
         ];
+
+        if ($creating) {
+            $rules['status'] = ['nullable', Rule::in(JobOrder::STATUSES)];
+            $rules['labor_cost'] = ['nullable', 'numeric', 'min:0', 'max:9999999'];
+        }
+
+        return $rules;
     }
 
     private function formData(?JobOrder $jobOrder = null): array
@@ -123,6 +135,8 @@ class JobOrderController extends Controller
             ->join('v_job_order_totals as totals', 'totals.job_order_id', '=', 'job_orders.id')
             ->with(['motorcycle.customer', 'motorcycle.motorcycleModel', 'mechanic'])
             ->when(in_array($status, JobOrder::STATUSES, true), fn ($query) => $query->where('job_orders.status', $status))
+            // "open" = not finished yet (the dashboard card links here).
+            ->when($status === 'open', fn ($query) => $query->whereIn('job_orders.status', ['pending', 'ongoing']))
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
                     $query->where('job_orders.job_number', 'ilike', "%{$search}%")
@@ -161,7 +175,10 @@ class JobOrderController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $request->validate($this->rules());
+        // Intake only: status starts as pending, labor and payment are filled in later (Edit).
+        $data = $request->validate($this->rules(creating: true));
+        $data['status'] = $data['status'] ?? 'pending';
+        $data['labor_cost'] = $data['labor_cost'] ?? 0;
         $data['amount_paid'] = $data['amount_paid'] ?? 0;
 
         if ($problem = $this->odometerProblem($data)) {

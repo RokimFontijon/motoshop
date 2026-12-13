@@ -75,6 +75,12 @@ class MotorcycleController extends Controller
     {
         $this->cleanedInput($request);
         $motorcycle = Motorcycle::create($request->validate($this->rules()));
+        
+        // Started from "New job order": go back to it with this motorcycle already chosen.
+        if ($request->input('then') === 'job-order') {
+            return redirect()->route('job-orders.create', ['motorcycle_id' => $motorcycle->id])
+                ->with('status', 'Motorcycle added. Now fill in the job order.');
+        }
 
         return redirect()->route('motorcycles.show', $motorcycle)->with('status', 'Motorcycle added.');
     }

@@ -46,6 +46,12 @@ class CustomerController extends Controller
     {
         // create() only accepts the columns listed in $fillable (mass assignment protection).
         $customer = Customer::create($request->validate($this->rules()));
+        
+        // Started from "New job order": the next step is the customer's motorcycle.
+        if ($request->input('then') === 'job-order') {
+            return redirect()->route('motorcycles.create', ['customer_id' => $customer->id, 'then' => 'job-order'])
+                ->with('status', 'Customer added. Now add the motorcycle.');
+        }
 
         return redirect()->route('customers.show', $customer)->with('status', 'Customer added.');
     }

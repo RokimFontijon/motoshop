@@ -7,17 +7,24 @@ use App\Models\JobOrder;
 use App\Models\Motorcycle;
 use App\Models\Part;
 use App\Services\ServiceDueReport;
+use Illuminate\Http\Request;
 
 /** The home page after login: numbers, service reminders, open work and low stock. */
 class DashboardController extends Controller
 {
-    public function __invoke(ServiceDueReport $report)
+    public function __invoke(Request $request, ServiceDueReport $report)
     {
         // Only services that need attention (overdue or due soon), most urgent first.
         $reminders = array_values(array_filter(
             $report->dueRows(),
             fn ($row) => $row['status'] !== 'ok'
         ));
+
+        // Clicking the "overdue" or "due soon" card shows ALL reminders with that status.
+        $due = in_array($request->query('due'), ['overdue', 'due_soon'], true) ? $request->query('due') : null;
+        $shown = $due
+            ? array_values(array_filter($reminders, fn ($row) => $row['status'] === $due))
+            : array_slice($reminders, 0, 12);
 
         return view('dashboard.index', [
             'customerCount' => Customer::count(),
@@ -29,7 +36,8 @@ class DashboardController extends Controller
             'lowStockParts' => Part::lowStock()->orderBy('name')->get(),
             'overdueCount' => count(array_filter($reminders, fn ($row) => $row['status'] === 'overdue')),
             'dueSoonCount' => count(array_filter($reminders, fn ($row) => $row['status'] === 'due_soon')),
-            'reminders' => array_slice($reminders, 0, 12),
+            'reminders' => $shown,
+            'due' => $due,
             'totalReminders' => count($reminders),
         ]);
     }

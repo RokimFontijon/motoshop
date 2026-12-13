@@ -19,6 +19,7 @@
                 <label for="status">Status</label>
                 <select id="status" name="status">
                     <option value="">All</option>
+                                        <option value="open" @selected($status === 'open')>Open (pending + ongoing)</option>
                     @foreach ($statuses as $option)
                         <option value="{{ $option }}" @selected($status === $option)>{{ ucfirst($option) }}</option>
                     @endforeach

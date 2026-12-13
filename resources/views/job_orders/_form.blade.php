@@ -2,7 +2,9 @@
 @php($isAdmin = auth()->user()->isAdmin())
 <div class="form-grid">
     <div class="full">
-        <label for="motorcycle_id">Motorcycle</label>
+        <label for="motorcycle_id">Motorcycle <span class="hint">(plate &middot; model &middot; owner)</span></label>
+        <input type="search" id="motorcycle_search" placeholder="Type a plate number or owner's name to find it faster"
+               oninput="filterMotorcycles(this.value)" style="margin-bottom: .4rem;">
         <select id="motorcycle_id" name="motorcycle_id" required @class(['invalid' => $errors->has('motorcycle_id')])>
             <option value="">Choose a motorcycle</option>
             @foreach ($motorcycles as $motorcycle)
@@ -12,6 +14,15 @@
             @endforeach
         </select>
         @error('motorcycle_id') <span class="field-error">{{ $message }}</span> @enderror
+        @unless ($jobOrder->exists)
+            <span class="hint">
+                Not in the list?
+                <a href="{{ route('customers.create', ['then' => 'job-order']) }}">+ New customer</a>
+                (a first-time customer) or
+                <a href="{{ route('motorcycles.create', ['then' => 'job-order']) }}">+ Add a motorcycle</a>
+                to a customer who is already registered. You will come back here after saving.
+            </span>
+        @endunless
     </div>
 
     <div>
@@ -30,6 +41,7 @@
         @error('odometer_at_service') <span class="field-error">{{ $message }}</span> @enderror
     </div>
 
+    @if ($jobOrder->exists)
     <div>
         <label for="status">Status</label>
         <select id="status" name="status" required @class(['invalid' => $errors->has('status')])>
@@ -55,6 +67,7 @@
         <span class="hint">Total = labor + parts. A job order can be <strong>released</strong> only when fully paid.</span>
         @error('amount_paid') <span class="field-error">{{ $message }}</span> @enderror
     </div>
+    @endif
 
     @if ($isAdmin)
         <div class="full">
@@ -77,6 +90,7 @@
         @error('complaint') <span class="field-error">{{ $message }}</span> @enderror
     </div>
 
+    @if ($jobOrder->exists)
     <div class="full">
         <label>Services done</label>
         <div class="checks">
@@ -91,4 +105,23 @@
         <span class="hint">Tick every service that was performed. The next due date of each one is estimated from this.</span>
         @error('service_type_ids') <span class="field-error">{{ $message }}</span> @enderror
     </div>
+    @else
+        <div class="full">
+            <p class="note" style="margin: 0;">
+                This is the <strong>intake</strong>: just record the motorcycle, the odometer and the customer's complaint.
+                The services done, parts, labor and payment are added later on this job order, when the work is done.
+            </p>
+        </div>
+    @endif
 </div>
+
+<script>
+    // Hides the motorcycles that do not match what was typed (plate, model or owner).
+    function filterMotorcycles(text) {
+        const words = text.toLowerCase().trim();
+        for (const option of document.getElementById('motorcycle_id').options) {
+            if (option.value === '') continue;
+            option.hidden = words !== '' && ! option.text.toLowerCase().includes(words);
+        }
+    }
+</script>

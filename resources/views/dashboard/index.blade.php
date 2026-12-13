@@ -22,40 +22,46 @@
     </section>
 
     <div class="stats">
-        <div class="stat bad">
+        <a class="stat bad" href="{{ route('dashboard', ['due' => 'overdue']) }}#reminders">
             <span class="stat-icon">@include('partials.icon', ['name' => 'alert'])</span>
             <div class="num">{{ $overdueCount }}</div>
             <div class="label">Services overdue</div>
-        </div>
-        <div class="stat soon">
+        </a>
+        <a class="stat soon" href="{{ route('dashboard', ['due' => 'due_soon']) }}#reminders">
             <span class="stat-icon">@include('partials.icon', ['name' => 'clock'])</span>
             <div class="num">{{ $dueSoonCount }}</div>
             <div class="label">Services due within 14 days</div>
-        </div>
-        <div class="stat">
+        </a>
+        <a class="stat" href="{{ route('job-orders.index', ['status' => 'open']) }}">
             <span class="stat-icon">@include('partials.icon', ['name' => 'clipboard'])</span>
             <div class="num">{{ $openJobOrders->count() }}</div>
             <div class="label">Open job orders</div>
-        </div>
-        <div class="stat {{ $lowStockParts->count() ? 'bad' : 'ok' }}">
+        </a>
+        <a class="stat {{ $lowStockParts->count() ? 'bad' : 'ok' }}" href="{{ route('parts.index', ['low' => 1]) }}">
             <span class="stat-icon">@include('partials.icon', ['name' => 'box'])</span>
             <div class="num">{{ $lowStockParts->count() }}</div>
             <div class="label">Parts low on stock</div>
-        </div>
-        <div class="stat ok">
+        </a>
+        <a class="stat ok" href="{{ route('motorcycles.index') }}">
             <span class="stat-icon">@include('partials.icon', ['name' => 'bike'])</span>
             <div class="num">{{ $motorcycleCount }}</div>
             <div class="label">Motorcycles &middot; {{ $customerCount }} customers</div>
-        </div>
+        </a>
     </div>
 
-    <div class="card">
+    <div class="card" id="reminders">
         <h2>
             Service reminders
             <span class="hint">Call these customers to book their next service</span>
         </h2>
+        @if ($due)
+            <p class="note">
+                Showing only <strong>{{ $due === 'overdue' ? 'overdue' : 'due soon' }}</strong> services ({{ count($reminders) }}).
+                <a href="{{ route('dashboard') }}#reminders">Show all reminders</a>
+            </p>
+        @endif
         @include('partials.due-table', ['rows' => $reminders])
-        @if ($totalReminders > count($reminders))
+        @if (! $due && $totalReminders > count($reminders))
             <p class="hint" style="margin-bottom: 0;">Showing the {{ count($reminders) }} most urgent of {{ $totalReminders }}.</p>
         @endif
     </div>
